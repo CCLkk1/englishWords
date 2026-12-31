@@ -48,26 +48,60 @@ def parse_reply(reply: str, targets: set):
     return meanings, data.get("questions")
 
 
-def ask_gemini(prompt: str, api_key: str, model: str = DEFAULT_MODEL) -> str:
+# 主要模型太忙時，依序改試後面的備用模型（三個都有免費方案）
+BACKUP_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite"]
+
+
+def status_of(error: Exception):
+    """從錯誤物件取出 HTTP 狀態碼（例如 503），取不到回傳 None。"""
+    return getattr(error, "status_code", None) or getattr(error, "code", None)
+
+
+def is_temporary(error: Exception) -> bool:
+    """換一個模型可能就會成功的錯誤：忙線、額度、逾時、找不到模型。"""
+    name = type(error).__name__
+    return (status_of(error) in (404, 429, 500, 502, 503, 504)
+            or "Timeout" in name or "Connection" in name)
+
+
+def with_fallback(call, model: str):
+    """call(模型名稱) 失敗就換下一個。回傳 (回答, 實際使用的模型)。"""
+    models = [model] + [m for m in BACKUP_MODELS if m != model]
+    for index, name in enumerate(models):
+        try:
+            return call(name), name
+        except Exception as error:
+            if not is_temporary(error) or index == len(models) - 1:
+                raise
+
+
+def ask_gemini(prompt: str, api_key: str, model: str = DEFAULT_MODEL):
+    """回傳 (文字回答, 實際使用的模型)。"""
     from google import genai  # 用到才載入
 
-    client = genai.Client(api_key=api_key)
-    interaction = client.interactions.create(
-        model=model,
-        input=prompt,
-        store=False,  # 不要把這次對話留在帳號裡供之後查詢
-        timeout=90,
-    )
-    return interaction.output_text or ""
+    client = genai.Client(api_key=api_key,
+                          http_options={"retry_options": {"attempts": 2}})
+
+    def call(name):
+        # store=False：不要把這次對話留在帳號裡供之後查詢
+        return client.interactions.create(
+            model=name, input=prompt, store=False, timeout=60).output_text or ""
+
+    return with_fallback(call, model)
 
 
 def friendly_error(error: Exception) -> str:
+    """把常見錯誤翻成看得懂的中文。"""
+    status = status_of(error)
     text = f"{type(error).__name__}: {error}"
     lower = text.lower()
-    if "429" in lower or "resource_exhausted" in lower or "ratelimit" in lower:
-        return "免費額度暫時用完了，過一陣子再試，或先用不需要 AI 的測驗。"
-    if "api key" in lower or "api_key" in lower or "401" in lower or "403" in lower:
+    if status in (500, 502, 503, 504) or "timeout" in lower:
+        return ("Google 的 AI 目前太忙或沒有回應（試過備用模型也一樣）。"
+                "請幾分鐘後再按一次，或先用「不用 AI」的方式出題。")
+    if status == 429 or "resource_exhausted" in lower:
+        return "免費額度暫時用完了，過一陣子再試，或先用「不用 AI」的方式出題。"
+    if status in (401, 403) or "api key" in lower or "api_key" in lower:
         return "金鑰無法使用，請檢查是否貼完整。"
-    if "404" in lower or "not found" in lower:
-        return "找不到模型，請把 ai.py 的 DEFAULT_MODEL 換成目前可用的型號。"
+    if status == 404:
+        return "找不到模型，請把 ai.py 的模型名稱換成目前可用的型號。"
     return f"呼叫 Gemini 失敗：{text[:200]}"
