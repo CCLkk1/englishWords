@@ -24,6 +24,7 @@ state.setdefault("meanings", {})
 state.setdefault("quiz", None)       # {"id", "questions", "bad", "source"}
 state.setdefault("result", None)
 state.setdefault("raw", "")
+state.setdefault("model", "")
 record = state.record
 
 
@@ -179,7 +180,7 @@ with tab_read:
                 targets = {w.lemma: w.surfaces for w in chosen}
                 try:
                     with st.spinner("Gemini 出題中…"):
-                        reply = ai.ask_gemini(
+                        reply, state.model = ai.ask_gemini(
                             ai.build_prompt(chosen, min(5, len(chosen))), api_key)
                     state.raw = reply
                     meanings, items = ai.parse_reply(reply, set(targets))
@@ -199,7 +200,7 @@ with tab_read:
                 st.success("解釋和題目出好了。看完單字、讀完文章，再到「② 測驗」。")
 
         if state.raw:
-            with st.expander("Gemini 的原始回答（做測試紀錄時截這裡）"):
+            with st.expander(f"原始回答，模型 {state.model}（做測試紀錄時截這裡）"):
                 st.code(state.raw, language="json")
 
         with st.expander("開始閱讀（生字會標成橘色）", expanded=False):
