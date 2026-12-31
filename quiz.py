@@ -106,11 +106,11 @@ def simple_quiz(words: list, size: int = 5) -> list:
 # ---------------------------------------------------------------- 學習紀錄
 
 HEADER = ["類型", "單字", "中文解釋", "題目", "選項", "答案", "答錯次數", "備註"]
-KNOWN, WRONG, FLAGGED = "認識", "錯題", "有問題的題目"
+KNOWN, WRONG, FLAGGED, FAVORITE = "認識", "錯題", "有問題的題目", "收藏"
 
 
 def empty_record() -> dict:
-    return {"known": set(), "wrong": {}, "flagged": []}
+    return {"known": set(), "wrong": {}, "flagged": [], "favorite": {}}
 
 
 def grade(record: dict, questions: list, choices: list, skipped: set,
@@ -148,6 +148,10 @@ def to_csv(record: dict) -> bytes:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(HEADER)
+    # 收藏沿用原本的欄位（原文句子放在「題目」欄），舊的紀錄檔才能照樣匯入
+    for word, f in record["favorite"].items():
+        writer.writerow([FAVORITE, word, _safe(f["meaning"]), _safe(f["sentence"])]
+                        + [""] * 4)
     for word in sorted(record["known"]):
         writer.writerow([KNOWN, word] + [""] * 6)
     for word, w in record["wrong"].items():
@@ -173,6 +177,10 @@ def from_csv(data: bytes) -> dict:
             if r["類型"] == KNOWN:
                 record["known"].add(r["單字"])
                 continue
+            if r["類型"] == FAVORITE:
+                record["favorite"][r["單字"]] = {
+                    "meaning": r["中文解釋"], "sentence": r["題目"]}
+                continue
             q = Question(r["單字"], r["題目"], json.loads(r["選項"]), r["答案"])
             if r["類型"] == WRONG:
                 record["wrong"][q.word] = {
@@ -189,5 +197,9 @@ def merge(record: dict, other: dict) -> None:
     """把匯入的紀錄併進目前的紀錄。"""
     record["known"] |= other["known"]
     record["wrong"].update(other["wrong"])
+    for word, item in other["favorite"].items():
+        old = record["favorite"].get(word)
+        if not old or item["meaning"]:  # 匯入的空白解釋不蓋掉現有的
+            record["favorite"][word] = item
     seen = {q.question for q, _ in record["flagged"]}
     record["flagged"] += [x for x in other["flagged"] if x[0].question not in seen]
