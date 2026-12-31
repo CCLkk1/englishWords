@@ -14,7 +14,7 @@ SAMPLE = """Photosynthesis is the process by which plants convert light energy i
 
 Scientists have studied photosynthesis for centuries. Early experiments demonstrated that plants release oxygen. Later research revealed that the oxygen originates from water rather than from carbon dioxide. Chlorophyll reflects green light, which explains why most leaves appear green. When chlorophyll degrades in autumn, other pigments become visible."""
 
-st.set_page_config(page_title="讀前單字測驗機", page_icon="📖")
+st.set_page_config(page_title="讀前單字測驗機")
 
 state = st.session_state
 state.setdefault("record", quiz.empty_record())
@@ -95,7 +95,7 @@ with st.sidebar:
             "Gemini API 金鑰", type="password",
             help="到 aistudio.google.com/apikey 免費申請").strip()
 
-    with st.expander(f"⭐ 收藏（{len(record['favorite'])}）"):
+    with st.expander(f"收藏（{len(record['favorite'])}）"):
         if not record["favorite"]:
             st.caption("在單字卡按「☆ 收藏」，就會列在這裡。")
         for word, item in record["favorite"].items():
