@@ -120,8 +120,8 @@ with st.sidebar:
 
 # ---------------------------------------------------------------- 字表
 
-st.title("📖 讀前單字測驗機")
-st.caption("讀文章之前，先掌握你不熟的單字。")
+st.title("讀前單字測驗機")
+st.caption("讀文章之前先掌握不熟的單字。")
 
 path = find_wordlist_file()
 if path:
