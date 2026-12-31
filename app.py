@@ -68,6 +68,15 @@ def mark_known(lemma: str):
     record["known"].add(lemma)
 
 
+def toggle_favorite(lemma: str, meaning: str, sentence: str):
+    if record["favorite"].pop(lemma, None) is None:
+        record["favorite"][lemma] = {"meaning": meaning, "sentence": sentence}
+
+
+def remove_favorite(lemma: str):
+    record["favorite"].pop(lemma, None)
+
+
 def new_quiz(questions: list, bad: list, source: str):
     state.quiz = {"id": uuid.uuid4().hex[:8], "questions": questions,
                   "bad": bad, "source": source}
@@ -86,9 +95,18 @@ with st.sidebar:
             "Gemini API 金鑰", type="password",
             help="到 aistudio.google.com/apikey 免費申請").strip()
 
+    with st.expander(f"⭐ 收藏（{len(record['favorite'])}）"):
+        if not record["favorite"]:
+            st.caption("在單字卡按「☆ 收藏」，就會列在這裡。")
+        for word, item in record["favorite"].items():
+            st.markdown(f"**{escape(word)}**　{escape(item['meaning'])}")
+            st.caption(escape(item["sentence"][:250]))
+            st.button("移除", key=f"unfav-{word}",
+                      on_click=remove_favorite, args=(word,))
+
     st.header("學習紀錄")
     st.caption(f"認識 {len(record['known'])} 字｜錯題 {len(record['wrong'])} 字｜"
-               f"回報 {len(record['flagged'])} 題")
+               f"回報 {len(record['flagged'])} 題｜收藏 {len(record['favorite'])} 字")
     st.caption("關掉網頁後紀錄會消失，離開前請下載，下次再匯入。")
     st.download_button("下載學習紀錄", quiz.to_csv(record), "learning.csv", "text/csv")
     backup = st.file_uploader("上次的學習紀錄", type=["csv"])
@@ -159,14 +177,18 @@ with tab_read:
             st.success("沒有需要學的生字，可以直接開始讀。")
         else:
             st.subheader(f"讀之前先看這 {len(chosen)} 個字")
-            st.caption("認識的字請按「我認識」，下一個生字會自動補上。")
+            st.caption("認識的字請按「我認識」，下一個生字會自動補上。想留下來複習的字按「☆ 收藏」。")
             for w in chosen:
                 with st.container(border=True):
-                    left, right = st.columns([5, 1])
+                    left, right = st.columns([4, 1])
                     meaning = state.meanings.get(w.lemma)
                     left.markdown(f"**{escape(w.lemma)}**　出現 {w.count} 次"
                                   + (f"　→　{escape(meaning)}" if meaning else ""))
                     left.caption(escape(w.sentence[:250]))
+                    right.button(
+                        "★ 已收藏" if w.lemma in record["favorite"] else "☆ 收藏",
+                        key=f"fav-{w.lemma}", on_click=toggle_favorite,
+                        args=(w.lemma, meaning or "", w.sentence))
                     right.button("我認識", key=f"known-{w.lemma}",
                                  on_click=mark_known, args=(w.lemma,))
 
@@ -190,6 +212,10 @@ with tab_read:
                     st.error(ai.friendly_error(error))
                 else:
                     state.meanings = meanings
+                    for w in chosen:  # 先收藏、後解釋的字，補上中文
+                        item = record["favorite"].get(w.lemma)
+                        if item and not item["meaning"] and item["sentence"] == w.sentence:
+                            item["meaning"] = meanings.get(w.lemma, "")
                     new_quiz(*quiz.build_quiz(items, targets), "Gemini")
                     st.rerun()
             if st.button("不用 AI，用原文句子出題", disabled=len(chosen) < 4):
